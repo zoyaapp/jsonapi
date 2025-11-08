@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -197,16 +199,33 @@ func unmarshalNode(data *Node, model reflect.Value, included *map[string]*Node) 
 
 			// Deal with PTRS
 			var kind reflect.Kind
+			var actualType reflect.Type
 			if fieldValue.Kind() == reflect.Ptr {
 				kind = fieldType.Type.Elem().Kind()
+				actualType = fieldType.Type.Elem()
 			} else {
 				kind = fieldType.Type.Kind()
+				actualType = fieldType.Type
 			}
 
 			// Handle String case
 			if kind == reflect.String {
 				assign(fieldValue, v)
 				continue
+			}
+
+			// Handle UUID case (uuid.UUID is [16]byte, so kind is reflect.Array)
+			if kind == reflect.Array {
+				// Check if field type is uuid.UUID
+				if actualType.PkgPath() == "github.com/google/uuid" && actualType.Name() == "UUID" {
+					parsedUUID, err := uuid.Parse(data.ID)
+					if err != nil {
+						er = ErrBadJSONAPIID
+						break
+					}
+					assign(fieldValue, reflect.ValueOf(parsedUUID))
+					continue
+				}
 			}
 
 			// Value was not a string... only other supported type was a numeric,

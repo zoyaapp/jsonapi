@@ -8,6 +8,8 @@ import (
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func TestMarshalPayload(t *testing.T) {
@@ -1021,5 +1023,87 @@ func testBlog() *Blog {
 				Body: "foo",
 			},
 		},
+	}
+}
+func TestMarshalUUID(t *testing.T) {
+	type ResourceWithUUID struct {
+		ID   uuid.UUID `jsonapi:"primary,resources"`
+		Name string    `jsonapi:"attr,name"`
+	}
+
+	testUUID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+	resource := &ResourceWithUUID{
+		ID:   testUUID,
+		Name: "Test Resource",
+	}
+
+	out := bytes.NewBuffer(nil)
+	if err := MarshalPayload(out, resource); err != nil {
+		t.Fatal(err)
+	}
+
+	var jsonData map[string]interface{}
+	if err := json.Unmarshal(out.Bytes(), &jsonData); err != nil {
+		t.Fatal(err)
+	}
+
+	data := jsonData["data"].(map[string]interface{})
+	if data["id"] != "550e8400-e29b-41d4-a716-446655440000" {
+		t.Fatalf("Expected UUID string '550e8400-e29b-41d4-a716-446655440000', got %v", data["id"])
+	}
+}
+
+func TestMarshalUUIDPtr(t *testing.T) {
+	type ResourceWithUUIDPtr struct {
+		ID   *uuid.UUID `jsonapi:"primary,resources"`
+		Name string     `jsonapi:"attr,name"`
+	}
+
+	testUUID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+	resource := &ResourceWithUUIDPtr{
+		ID:   &testUUID,
+		Name: "Test Resource",
+	}
+
+	out := bytes.NewBuffer(nil)
+	if err := MarshalPayload(out, resource); err != nil {
+		t.Fatal(err)
+	}
+
+	var jsonData map[string]interface{}
+	if err := json.Unmarshal(out.Bytes(), &jsonData); err != nil {
+		t.Fatal(err)
+	}
+
+	data := jsonData["data"].(map[string]interface{})
+	if data["id"] != "550e8400-e29b-41d4-a716-446655440000" {
+		t.Fatalf("Expected UUID string '550e8400-e29b-41d4-a716-446655440000', got %v", data["id"])
+	}
+}
+
+func TestMarshalUUIDNil(t *testing.T) {
+	type ResourceWithUUID struct {
+		ID   uuid.UUID `jsonapi:"primary,resources"`
+		Name string    `jsonapi:"attr,name"`
+	}
+
+	resource := &ResourceWithUUID{
+		ID:   uuid.Nil,
+		Name: "Test Resource",
+	}
+
+	out := bytes.NewBuffer(nil)
+	if err := MarshalPayload(out, resource); err != nil {
+		t.Fatal(err)
+	}
+
+	var jsonData map[string]interface{}
+	if err := json.Unmarshal(out.Bytes(), &jsonData); err != nil {
+		t.Fatal(err)
+	}
+
+	data := jsonData["data"].(map[string]interface{})
+	if data["id"] != "00000000-0000-0000-0000-000000000000" {
+		t.Fatalf("Expected UUID nil string '00000000-0000-0000-0000-000000000000', got %v", data["id"])
 	}
 }

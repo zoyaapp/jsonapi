@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 var (
@@ -18,7 +20,7 @@ var (
 	// ErrBadJSONAPIID is returned when the Struct JSON API annotated "id" field
 	// was not a valid numeric type.
 	ErrBadJSONAPIID = errors.New(
-		"id should be either string, int(8,16,32,64) or uint(8,16,32,64)")
+		"id should be either string, int(8,16,32,64), uint(8,16,32,64), or uuid.UUID")
 	// ErrExpectedSlice is returned when a variable or argument was expected to
 	// be a slice of *Structs; MarshalMany will return this error when its
 	// interface{} argument is invalid.
@@ -266,6 +268,13 @@ func visitModelNode(model interface{}, included *map[string]*Node,
 				node.ID = strconv.FormatUint(uint64(v.Interface().(uint32)), 10)
 			case reflect.Uint64:
 				node.ID = strconv.FormatUint(v.Interface().(uint64), 10)
+			case reflect.Array:
+				// Check if it's a UUID (uuid.UUID is [16]byte)
+				if uuidVal, ok := v.Interface().(uuid.UUID); ok {
+					node.ID = uuidVal.String()
+				} else {
+					er = ErrBadJSONAPIID
+				}
 			default:
 				// We had a JSON float (numeric), but our field was not one of the
 				// allowed numeric types

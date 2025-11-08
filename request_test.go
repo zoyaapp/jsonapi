@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func TestUnmarshall_attrStringSlice(t *testing.T) {
@@ -1414,5 +1416,133 @@ func TestUnmarshalNestedStructSlice(t *testing.T) {
 	if out.Teams[0].Members[0].Firstname != "Philip J." {
 		t.Fatalf("Nested struct not unmarshalled: Expected `Philip J.` but got `%s`",
 			out.Teams[0].Members[0].Firstname)
+	}
+}
+
+func TestUnmarshalUUID(t *testing.T) {
+	type ResourceWithUUID struct {
+		ID   uuid.UUID `jsonapi:"primary,resources"`
+		Name string    `jsonapi:"attr,name"`
+	}
+
+	payload := `{
+		"data": {
+			"type": "resources",
+			"id": "550e8400-e29b-41d4-a716-446655440000",
+			"attributes": {
+				"name": "Test Resource"
+			}
+		}
+	}`
+
+	resource := new(ResourceWithUUID)
+	if err := UnmarshalPayload(strings.NewReader(payload), resource); err != nil {
+		t.Fatal(err)
+	}
+
+	expectedUUID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+	if resource.ID != expectedUUID {
+		t.Errorf("Expected UUID %v, got %v", expectedUUID, resource.ID)
+	}
+
+	if resource.Name != "Test Resource" {
+		t.Errorf("Expected name 'Test Resource', got %v", resource.Name)
+	}
+}
+
+func TestUnmarshalUUIDPtr(t *testing.T) {
+	type ResourceWithUUIDPtr struct {
+		ID   *uuid.UUID `jsonapi:"primary,resources"`
+		Name string     `jsonapi:"attr,name"`
+	}
+
+	payload := `{
+		"data": {
+			"type": "resources",
+			"id": "550e8400-e29b-41d4-a716-446655440000",
+			"attributes": {
+				"name": "Test Resource"
+			}
+		}
+	}`
+
+	resource := new(ResourceWithUUIDPtr)
+	if err := UnmarshalPayload(strings.NewReader(payload), resource); err != nil {
+		t.Fatal(err)
+	}
+
+	if resource.ID == nil {
+		t.Fatal("Expected ID to be set, got nil")
+	}
+
+	expectedUUID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
+	if *resource.ID != expectedUUID {
+		t.Errorf("Expected UUID %v, got %v", expectedUUID, *resource.ID)
+	}
+}
+
+func TestUnmarshalUUIDInvalid(t *testing.T) {
+	type ResourceWithUUID struct {
+		ID   uuid.UUID `jsonapi:"primary,resources"`
+		Name string    `jsonapi:"attr,name"`
+	}
+
+	payload := `{
+		"data": {
+			"type": "resources",
+			"id": "not-a-valid-uuid",
+			"attributes": {
+				"name": "Test Resource"
+			}
+		}
+	}`
+
+	resource := new(ResourceWithUUID)
+	err := UnmarshalPayload(strings.NewReader(payload), resource)
+	if err != ErrBadJSONAPIID {
+		t.Fatalf("Expected ErrBadJSONAPIID, got %v", err)
+	}
+}
+
+func TestUnmarshalUUIDDifferentFormats(t *testing.T) {
+	type ResourceWithUUID struct {
+		ID uuid.UUID `jsonapi:"primary,resources"`
+	}
+
+	testCases := []struct {
+		name    string
+		id      string
+		isValid bool
+	}{
+		{"with hyphens", "550e8400-e29b-41d4-a716-446655440000", true},
+		{"without hyphens", "550e8400e29b41d4a716446655440000", true},
+		{"with braces", "{550e8400-e29b-41d4-a716-446655440000}", true},
+		{"urn format", "urn:uuid:550e8400-e29b-41d4-a716-446655440000", true},
+		{"uppercase", "550E8400-E29B-41D4-A716-446655440000", true},
+		{"invalid", "invalid-uuid", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := fmt.Sprintf(`{
+				"data": {
+					"type": "resources",
+					"id": "%s"
+				}
+			}`, tc.id)
+
+			resource := new(ResourceWithUUID)
+			err := UnmarshalPayload(strings.NewReader(payload), resource)
+
+			if tc.isValid {
+				if err != nil {
+					t.Fatalf("Expected no error for valid UUID format '%s', got %v", tc.id, err)
+				}
+			} else {
+				if err != ErrBadJSONAPIID {
+					t.Fatalf("Expected ErrBadJSONAPIID for invalid UUID '%s', got %v", tc.id, err)
+				}
+			}
+		})
 	}
 }
